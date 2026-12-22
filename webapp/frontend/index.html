@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TonAI License Plate Recognition</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="app-brand">
+        <img src="static/logo_notext.png" alt="TonAI Logo" class="brand-logo" />
+        <div>
+          <h1>TonAI AI Traffic Analysis</h1>
+          <p class="tagline">Real-time License Plate Recognition System</p>
+        </div>
+      </div>
+      <div class="status-badges">
+        <div class="status-badge" id="connection-badge">
+          <span class="status-dot"></span>
+          <span class="status-text">Disconnected</span>
+        </div>
+        <div class="status-badge" id="fps-badge" style="display: none;">
+          <span class="status-icon">⚡</span>
+          <span class="status-text" id="fps-text">0 FPS</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <section class="stream-panel">
+        <div class="stream-info" id="stream-info" style="display: none;">
+          <span id="stream-resolution">Loading...</span>
+          <span id="stream-duration">00:00</span>
+        </div>
+        <img id="alpr-stream" alt="License plate detection preview" class="stream-view" />
+        <video id="webrtc-stream" class="stream-view" autoplay playsinline muted></video>
+        <div class="stream-placeholder" id="stream-placeholder">
+          <div class="placeholder-content">
+            <svg class="placeholder-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+              <circle cx="12" cy="13" r="4"/>
+            </svg>
+            <p id="placeholder-message">No stream running</p>
+            <p class="placeholder-hint">Configure your camera and click Start</p>
+          </div>
+        </div>
+        <div class="loading-overlay" id="loading-overlay" style="display: none;">
+          <div class="spinner"></div>
+          <p>Connecting...</p>
+        </div>
+      </section>
+
+      <section class="control-panel">
+        <div class="panel-header">
+          <h2>Stream Controls</h2>
+          <button class="icon-btn" id="refresh-cameras" title="Refresh cameras">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label">Analysis Mode</label>
+          <div class="mode-tabs">
+            <button class="mode-tab active" id="traffic-mode-tab" data-analysis-mode="traffic">Traffic Mode</button>
+            <button class="mode-tab" id="parking-mode-tab" data-analysis-mode="parking">Parking Mode</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <label class="control-label">Source</label>
+          <div class="source-toggle">
+            <button class="source-btn active" id="source-camera" data-source="camera">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              Live Camera
+            </button>
+            <button class="source-btn" id="source-upload" data-source="upload">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Image Upload
+            </button>
+          </div>
+        </div>
+
+        <div id="camera-section">
+          <div class="control-group">
+            <label class="control-label" for="camera-select">Camera Preset</label>
+            <select id="camera-select">
+              <option value="__custom" selected>Custom URL</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="stream-url">Stream URL</label>
+            <input id="stream-url" type="text" placeholder="rtsp://username:password@ip:port/path" autocomplete="off" />
+          </div>
+
+          <div class="control-group advanced-traffic-config">
+            <label class="control-label" for="stream-transport">Stream Transport</label>
+            <select id="stream-transport">
+              <option value="mjpeg" selected>HTTP MJPEG</option>
+              <option value="webrtc">WebRTC (Low Latency)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="upload-section" style="display:none;">
+          <div class="control-group">
+            <label class="control-label" for="image-file-input">Image <span class="upload-limit-badge">JPG, PNG, WEBP</span></label>
+            <div class="file-drop-zone" id="file-drop-zone">
+              <input type="file" id="image-file-input" accept="image/*,.jpg,.jpeg,.png,.webp" />
+              <div class="file-drop-content" id="file-drop-content">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="32" height="32"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span class="file-drop-label">Click to select or drag &amp; drop</span>
+                <span class="file-drop-hint" id="file-name-display">No file selected</span>
+              </div>
+            </div>
+            <div class="upload-progress-wrap" id="upload-progress-wrap" style="display:none;">
+              <div class="upload-progress-bar-bg">
+                <div class="upload-progress-bar" id="upload-progress-bar"></div>
+              </div>
+              <span class="upload-progress-text" id="upload-progress-text">Processing... 0%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="control-group traffic-only advanced-traffic-config">
+          <label class="control-label" for="stream-mode">Stream Mode</label>
+          <select id="stream-mode">
+            <option value="preview">Camera Preview</option>
+            <option value="alpr" selected>License Plate Recognition</option>
+          </select>
+        </div>
+
+        <div class="control-group traffic-only advanced-traffic-config">
+          <label class="control-label" for="vehicle-model">Vehicle Detector</label>
+          <select id="vehicle-model">
+            <option value="" disabled selected>Loading models...</option>
+          </select>
+        </div>
+
+        <div class="control-group alpr-only traffic-only">
+          <label class="control-label" for="vconf">Vehicle confidence <span class="value-label" id="vconf-val">0.60</span></label>
+          <input type="range" id="vconf" min="0" max="1" step="0.01" value="0.60" />
+        </div>
+
+        <div class="control-group alpr-only">
+          <label class="control-label" for="pconf">Plate confidence <span class="value-label" id="pconf-val">0.25</span></label>
+          <input type="range" id="pconf" min="0" max="1" step="0.01" value="0.25" />
+        </div>
+
+        <div class="control-toggle alpr-only traffic-only">
+          <label class="toggle-label" for="read-plate">
+            <input type="checkbox" id="read-plate" checked />
+            <span class="toggle-slider"></span>
+            <span>Read license plates</span>
+          </label>
+        </div>
+
+        <div class="button-row">
+          <button id="start-stream" class="btn-primary">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+            <span>Start</span>
+          </button>
+          <button id="pause-stream" class="btn-warning">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
+            </svg>
+            <span>Pause</span>
+          </button>
+          <button id="stop-stream" class="btn-danger">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="6" width="12" height="12"/>
+            </svg>
+            <span>Stop</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="control-panel" aria-labelledby="history-panel-title">
+        <div class="panel-header"><h2 id="history-panel-title">Tracked vehicles</h2></div>
+        <form id="history-form">
+          <div class="control-group">
+            <label class="control-label" for="edge-url">ALPR API URL</label>
+            <input id="edge-url" type="url" required />
+          </div>
+          <div class="control-group">
+            <label class="control-label" for="edge-key">API key</label>
+            <input id="edge-key" type="password" autocomplete="off" />
+          </div>
+          <div class="control-group">
+            <label class="control-label" for="edge-camera">Camera ID</label>
+            <input id="edge-camera" list="edge-cameras" placeholder="All cameras in history" />
+            <datalist id="edge-cameras"></datalist>
+          </div>
+          <div class="button-row">
+            <button class="btn-primary" type="submit">Refresh camera history</button>
+          </div>
+        </form>
+        <div class="control-group">
+          <label class="control-label" for="edge-frame">Frame or plate crop</label>
+          <input id="edge-frame" type="file" accept="image/*" />
+        </div>
+        <div class="button-row">
+          <button id="edge-predict" class="btn-primary" type="button">Process frame</button>
+          <button id="edge-vlm" class="btn-primary" type="button">Verify plate with VLM</button>
+        </div>
+        <p id="edge-status" role="status"></p>
+        <ul id="edge-history" aria-label="Recent tracked vehicles"></ul>
+      </section>
+    </main>
+  </div>
+
+  <script src="alpr_stream.js"></script>
+  <script src="edge_history.js" defer></script>
+</body>
+</html>

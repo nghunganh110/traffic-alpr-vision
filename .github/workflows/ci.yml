@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy scipy opencv-python-headless onnxruntime fastapi httpx pydantic pillow pytest python-multipart prometheus-client
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Run unit and integration tests
+        env:
+          PYTHONPATH: src
+        run: pytest -v

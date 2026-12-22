@@ -1,0 +1,268 @@
+{
+  "timestamp_utc": "2026-12-22T13:52:26.505537+00:00",
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "cuda_available": true,
+    "cpu_count": 32,
+    "cpu": "13th Gen Intel(R) Core(TM) i9-13900HX",
+    "logical_cpus_in_affinity": 32,
+    "platform": "Linux-6.14.0-37-generic-x86_64-with-glibc2.41",
+    "onnxruntime_version": "1.24.4",
+    "torch_version": "2.6.0+cu124"
+  },
+  "benchmark_image": {
+    "path": "data/assets/demo.jpg",
+    "resolution": "1639x925"
+  },
+  "tensorrt": {
+    "provider_listed": true,
+    "runtime_usable": false,
+    "note": "TensorrtExecutionProvider listed but libnvinfer not installed (libnvinfer.so.10: cannot open shared object file: No such file or directory)",
+    "trtexec_fp16_cmd": "trtexec --onnx=weights/vehicle/vehicle_detector.onnx --saveEngine=weights/vehicle/vehicle_detector_fp16.engine --fp16",
+    "trtexec_int8_cmd": "trtexec --onnx=weights/vehicle/vehicle_detector.onnx --saveEngine=weights/vehicle/vehicle_detector_int8.engine --int8 --fp16"
+  },
+  "results": [
+    {
+      "model": "vehicle_detector",
+      "backend": "CPUExecutionProvider",
+      "precision": "FP32",
+      "model_size_mb": 27.66,
+      "input_shape": [
+        1,
+        3,
+        640,
+        640
+      ],
+      "infer_p50_ms": 65.62,
+      "infer_p95_ms": 67.14,
+      "infer_fps": 15.2,
+      "preprocess_p50_ms": 4.24,
+      "postprocess_p50_ms": 0.35,
+      "e2e_p50_ms": 70.1,
+      "e2e_fps": 14.3,
+      "detections": 2,
+      "top_conf": 0.9412,
+      "fp32_parity_iou": null,
+      "gpu_mem_used_mb": 105.9,
+      "process_rss_mb": 744.3
+    },
+    {
+      "model": "vehicle_detector",
+      "backend": "CUDAExecutionProvider",
+      "precision": "FP32",
+      "model_size_mb": 27.66,
+      "input_shape": [
+        1,
+        3,
+        640,
+        640
+      ],
+      "infer_p50_ms": 8.39,
+      "infer_p95_ms": 9.35,
+      "infer_fps": 119.2,
+      "preprocess_p50_ms": 2.47,
+      "postprocess_p50_ms": 0.26,
+      "e2e_p50_ms": 11.13,
+      "e2e_fps": 89.8,
+      "detections": 2,
+      "top_conf": 0.9413,
+      "fp32_parity_iou": 0.9997,
+      "gpu_mem_used_mb": 255.9,
+      "process_rss_mb": 1275.8
+    },
+    {
+      "model": "vehicle_detector",
+      "backend": "CUDAExecutionProvider",
+      "precision": "FP16",
+      "model_size_mb": 14.02,
+      "input_shape": [
+        1,
+        3,
+        640,
+        640
+      ],
+      "infer_p50_ms": 7.23,
+      "infer_p95_ms": 7.38,
+      "infer_fps": 138.4,
+      "preprocess_p50_ms": 2.32,
+      "postprocess_p50_ms": 0.22,
+      "e2e_p50_ms": 10.05,
+      "e2e_fps": 99.5,
+      "detections": 2,
+      "top_conf": 0.9414,
+      "fp32_parity_iou": 0.9973,
+      "gpu_mem_used_mb": 199.9,
+      "process_rss_mb": 1588.7
+    },
+    {
+      "model": "license_plate_detector",
+      "backend": "CPUExecutionProvider",
+      "precision": "FP32",
+      "model_size_mb": 11.53,
+      "input_shape": [
+        1,
+        3,
+        640,
+        640
+      ],
+      "infer_p50_ms": 25.7,
+      "infer_p95_ms": 26.03,
+      "infer_fps": 38.9,
+      "preprocess_p50_ms": 4.32,
+      "postprocess_p50_ms": 0.37,
+      "e2e_p50_ms": 32.03,
+      "e2e_fps": 31.2,
+      "detections": 2,
+      "top_conf": 0.7171,
+      "fp32_parity_iou": null,
+      "gpu_mem_used_mb": 121.9,
+      "process_rss_mb": 1695.9
+    },
+    {
+      "model": "license_plate_detector",
+      "backend": "CUDAExecutionProvider",
+      "precision": "FP32",
+      "model_size_mb": 11.53,
+      "input_shape": [
+        1,
+        3,
+        640,
+        640
+      ],
+      "infer_p50_ms": 3.85,
+      "infer_p95_ms": 3.97,
+      "infer_fps": 259.8,
+      "preprocess_p50_ms": 3.15,
+      "postprocess_p50_ms": 0.31,
+      "e2e_p50_ms": 7.48,
+      "e2e_fps": 133.7,
+      "detections": 2,
+      "top_conf": 0.7171,
+      "fp32_parity_iou": 0.9997,
+      "gpu_mem_used_mb": 201.9,
+      "process_rss_mb": 1695.9
+    },
+    {
+      "model": "license_plate_detector",
+      "backend": "CUDAExecutionProvider",
+      "precision": "FP16",
+      "model_size_mb": 5.87,
+      "input_shape": [
+        1,
+        3,
+        640,
+        640
+      ],
+      "infer_p50_ms": 4.11,
+      "infer_p95_ms": 4.27,
+      "infer_fps": 243.1,
+      "preprocess_p50_ms": 2.2,
+      "postprocess_p50_ms": 0.2,
+      "e2e_p50_ms": 6.42,
+      "e2e_fps": 155.8,
+      "detections": 2,
+      "top_conf": 0.7163,
+      "fp32_parity_iou": 0.9863,
+      "gpu_mem_used_mb": 201.9,
+      "process_rss_mb": 1695.9
+    }
+  ],
+  "batch_scaling": [
+    {
+      "model": "vehicle_detector",
+      "precision": "FP32",
+      "batch_size": 1,
+      "batch_p50_ms": 7.51,
+      "per_frame_ms": 7.51,
+      "throughput_fps": 133.1
+    },
+    {
+      "model": "vehicle_detector",
+      "precision": "FP32",
+      "batch_size": 4,
+      "batch_p50_ms": 22.36,
+      "per_frame_ms": 5.59,
+      "throughput_fps": 178.9
+    },
+    {
+      "model": "vehicle_detector",
+      "precision": "FP32",
+      "batch_size": 8,
+      "batch_p50_ms": 46.48,
+      "per_frame_ms": 5.81,
+      "throughput_fps": 172.1
+    },
+    {
+      "model": "vehicle_detector",
+      "precision": "FP16",
+      "batch_size": 1,
+      "batch_p50_ms": 6.83,
+      "per_frame_ms": 6.83,
+      "throughput_fps": 146.3
+    },
+    {
+      "model": "vehicle_detector",
+      "precision": "FP16",
+      "batch_size": 4,
+      "batch_p50_ms": 17.63,
+      "per_frame_ms": 4.41,
+      "throughput_fps": 226.9
+    },
+    {
+      "model": "vehicle_detector",
+      "precision": "FP16",
+      "batch_size": 8,
+      "batch_p50_ms": 34.83,
+      "per_frame_ms": 4.35,
+      "throughput_fps": 229.7
+    },
+    {
+      "model": "license_plate_detector",
+      "precision": "FP32",
+      "batch_size": 1,
+      "batch_p50_ms": 3.16,
+      "per_frame_ms": 3.16,
+      "throughput_fps": 316.0
+    },
+    {
+      "model": "license_plate_detector",
+      "precision": "FP32",
+      "batch_size": 4,
+      "batch_p50_ms": 9.05,
+      "per_frame_ms": 2.26,
+      "throughput_fps": 441.9
+    },
+    {
+      "model": "license_plate_detector",
+      "precision": "FP32",
+      "batch_size": 8,
+      "batch_p50_ms": 18.97,
+      "per_frame_ms": 2.37,
+      "throughput_fps": 421.8
+    },
+    {
+      "model": "license_plate_detector",
+      "precision": "FP16",
+      "batch_size": 1,
+      "batch_p50_ms": 3.78,
+      "per_frame_ms": 3.78,
+      "throughput_fps": 264.3
+    },
+    {
+      "model": "license_plate_detector",
+      "precision": "FP16",
+      "batch_size": 4,
+      "batch_p50_ms": 8.07,
+      "per_frame_ms": 2.02,
+      "throughput_fps": 496.0
+    },
+    {
+      "model": "license_plate_detector",
+      "precision": "FP16",
+      "batch_size": 8,
+      "batch_p50_ms": 15.99,
+      "per_frame_ms": 2.0,
+      "throughput_fps": 500.2
+    }
+  ]
+}

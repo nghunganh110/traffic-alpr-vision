@@ -1,0 +1,67 @@
+services:
+  analysis-service:
+    build: .
+    container_name: traffic-alpr-api
+    ports:
+      - "7862:7862"
+    volumes:
+      - ./weights:/app/weights
+      - ./data:/app/data
+    environment:
+      - PYTHONPATH=/app/src
+      - ALPR_DEVICE=auto
+      - HOST=0.0.0.0
+      - PORT=7862
+      - VEHICLE_WEIGHT=weights/vehicle/vehicle_detector.onnx
+      - PLATE_WEIGHT=weights/plate/license_plate_detector.onnx
+      - VEHICLE_CONF=0.6
+      - PLATE_CONF=0.25
+      - OCR_THRESHOLD=0.9
+      - USE_DEEPSORT=false
+      - ALPR_API_KEY
+      - ALPR_OCR_BACKEND
+      - ALPR_VOTE_WINDOW
+      - ALPR_VLM_FALLBACK_ENABLED
+      - ALPR_VLM_FALLBACK_CONF
+      - ALPR_VLM_TIMEOUT_S
+      - VLM_OLLAMA_HOST
+      - VLM_MODEL_ID
+      - ALPR_STREAM_SOURCES
+      - ALPR_STREAM_QUEUE_SIZE
+      - ALPR_BACKGROUND_QUEUE
+      - TWIN_INGEST_URL
+      - TWIN_INTERNAL_KEY
+      - CAMERA_DISTRICT_MAP
+    command: uvicorn traffic_alpr_vision.api.app:app --host 0.0.0.0 --port 7862
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  webapp:
+    build: .
+    container_name: traffic-alpr-webapp
+    ports:
+      - "7863:7863"
+    volumes:
+      - ./weights:/app/weights
+      - ./data:/app/data
+      - ./webapp:/app/webapp
+    environment:
+      - PYTHONPATH=/app/src:/app
+      - ALPR_DEVICE=auto
+    command: uvicorn webapp.backend.main:app --host 0.0.0.0 --port 7863
+    restart: unless-stopped
+    depends_on:
+      - analysis-service
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

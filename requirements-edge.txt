@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+python-multipart
+pydantic
+prometheus-client>=0.20
+onnxruntime
+opencv-python-headless
+numpy
+scipy
+pillow
+PyYAML
