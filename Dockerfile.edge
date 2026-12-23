@@ -1,4 +1,49 @@
-FROM python:3.11-slim
+# Multi-target Edge Dockerfile for traffic-alpr-vision
+# - Default lightweight CPU/edge build:
+#     docker build -f Dockerfile.edge -t traffic-alpr-edge:cpu .
+# - NVIDIA TensorRT FP16 + CUDA 12 GPU build:
+#     docker build -f Dockerfile.edge --target edge-tensorrt -t traffic-alpr-edge:trt .
+
+# ---------------------------------------------------------------------------
+# Stage 1: NVIDIA TensorRT FP16 + ONNX Runtime GPU Edge Target
+# ---------------------------------------------------------------------------
+FROM nvcr.io/nvidia/tensorrt:24.10-py3 AS edge-tensorrt
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 libgl1 libsm6 libxext6 libxrender1 tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONPATH=/app/src \
+    ALPR_DEVICE=cuda \
+    ORT_TENSORRT_ENGINE_CACHE_ENABLE=1 \
+    ORT_TENSORRT_FP16_ENABLE=1 \
+    ORT_TENSORRT_CACHE_PATH=/app/weights/trt_cache
+
+COPY requirements-edge.txt ./
+RUN pip install --no-cache-dir -r requirements-edge.txt \
+    && pip uninstall -y onnxruntime || true \
+    && pip install --no-cache-dir "onnxruntime-gpu>=1.19.0" onnx
+
+COPY pyproject.toml ./
+COPY src ./src
+COPY webapp ./webapp
+COPY benchmarks ./benchmarks
+COPY data/assets ./data/assets
+
+EXPOSE 7862 7863
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=5 \
+  CMD python3 -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:7862/health').status==200 else 1)"
+
+CMD ["uvicorn", "traffic_alpr_vision.api.app:app", "--host", "0.0.0.0", "--port", "7862"]
+
+# ---------------------------------------------------------------------------
+# Stage 2 (Default): Lightweight CPU / Edge Runtime Target
+# ---------------------------------------------------------------------------
+FROM python:3.11-slim AS edge-cpu
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 libgl1 libsm6 libxext6 libxrender1 tesseract-ocr tesseract-ocr-eng \

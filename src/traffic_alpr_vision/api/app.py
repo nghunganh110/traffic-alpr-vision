@@ -36,6 +36,7 @@ from traffic_alpr_vision.core.tesseract_reader import read_plate
 from traffic_alpr_vision.core.utils import check_legit_plate
 from traffic_alpr_vision.core.history_store import PlateHistoryStore
 from traffic_alpr_vision.core.session_manager import CameraSessionManager, OnnxEdgeALPRPipeline
+from traffic_alpr_vision.tracking.reid import CrossCameraReIDManager, build_feature_extractor
 
 _DEFAULT_CORS = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:7862,http://127.0.0.1:7862,http://localhost:7863,http://127.0.0.1:7863"
 logger = logging.getLogger(__name__)
@@ -122,6 +123,7 @@ app.add_middleware(
 
 _traffic_service: Any | None = None
 _onnx_pipeline: OnnxEdgeALPRPipeline | None = None
+_reid_manager: CrossCameraReIDManager | None = None
 _history_lock = threading.Lock()
 _background_lock = threading.Lock()
 _background_workers: dict[str, BackgroundWorker] = {}
@@ -129,6 +131,32 @@ _background_workers: dict[str, BackgroundWorker] = {}
 
 def _history_enabled() -> bool:
     return os.environ.get("ALPR_PERSIST_HISTORY", "true").lower() == "true"
+
+
+def _reid_enabled() -> bool:
+    return os.environ.get("ALPR_REID_ENABLED", "true").lower() == "true"
+
+
+def get_reid_manager() -> CrossCameraReIDManager | None:
+    """Lazily initialize the optional cross-camera Global ID manager."""
+    global _reid_manager
+    if not _reid_enabled():
+        return None
+    if _reid_manager is None:
+        with _service_lock:
+            if _reid_manager is None:
+                model_path = os.environ.get("ALPR_REID_MODEL", "").strip() or None
+                extractor = build_feature_extractor(model_path=model_path)
+                initial_counter = get_history_store().max_global_id_counter() if _history_enabled() else 0
+                _reid_manager = CrossCameraReIDManager(
+                    extractor=extractor,
+                    similarity_threshold=float(os.environ.get("ALPR_REID_SIM_THRESHOLD", "0.68")),
+                    min_transition_s=float(os.environ.get("ALPR_REID_MIN_TRANSITION_S", "0.0")),
+                    max_transition_s=float(os.environ.get("ALPR_REID_MAX_TRANSITION_S", "120.0")),
+                    plate_boost=float(os.environ.get("ALPR_REID_PLATE_BOOST", "0.35")),
+                    initial_counter=initial_counter,
+                )
+    return _reid_manager
 
 
 def _allocate_track_id(camera_id: str) -> int:
@@ -206,6 +234,7 @@ def get_onnx_pipeline() -> OnnxEdgeALPRPipeline:
                     providers=["CPUExecutionProvider"] if opts.device == "cpu" else None,
                     ocr_reader=read_plate if ocr != "off" and ocr_available else None,
                     fallback_threshold=threshold if fallback and _history_enabled() else None,
+                    reid_manager=get_reid_manager(),
                 )
     return _onnx_pipeline
 
@@ -249,13 +278,12 @@ class BoundingBox(BaseModel):
 
 class VehicleDetection(BaseModel):
     track_id: int
+    global_id: str | None = None
     bbox: BoundingBox
     vehicle_type: str | None = None
     license_plate: str | None = None
     plate_bbox: BoundingBox | None = None
     confidence: float | None = None
-
-
     confirmed_plate: str | None = None
     vote_count: int = 0
     stability_score: float = 0.0
@@ -301,6 +329,7 @@ def _serialize_vehicles(vehicles: dict[int, Any]) -> list[VehicleDetection]:
         detections.append(
             VehicleDetection(
                 track_id=track_id,
+                global_id=getattr(vehicle, "global_id", None),
                 bbox=BoundingBox(x1=float(x1), y1=float(y1), x2=float(x2), y2=float(y2)),
                 vehicle_type=vehicle.vehicle_type or None,
                 license_plate=vehicle.plate_number or None,
@@ -322,7 +351,7 @@ def _persist_detection(
         license_plate=det.license_plate, confidence=det.confidence, bbox=det.bbox.model_dump(),
         plate_bbox=det.plate_bbox.model_dump() if det.plate_bbox else None, source=source,
         vote_count=det.vote_count, stability_score=det.stability_score,
-        confirmed_plate=det.confirmed_plate, tracked=source == "stream",
+        confirmed_plate=det.confirmed_plate, global_id=det.global_id, tracked=source == "stream",
         min_vlm_override_confidence=float(os.environ.get("ALPR_VLM_FALLBACK_CONF", "0.75")),
     )
 
@@ -383,6 +412,22 @@ def _process_frame(camera_id: str, frame: np.ndarray) -> PredictionResponse:
     with session.lock:
         with metrics.inference.time():
             vehicles = pipeline.process_session_frame(session, frame)
+        if getattr(pipeline, "reid_manager", None) is None:
+            reid = get_reid_manager()
+            if reid is not None:
+                h, w = frame.shape[:2]
+                for tid, vehicle in vehicles.items():
+                    crop = vehicle.vehicle_image
+                    if crop is None and vehicle.bbox_xyxy is not None:
+                        x1, y1, x2, y2 = vehicle.bbox_xyxy
+                        crop = frame[max(0, int(y1)) : min(h, int(y2)), max(0, int(x1)) : min(w, int(x2))]
+                    vehicle.global_id = reid.assign(
+                        session.camera_id,
+                        tid,
+                        crop=crop if crop is not None and crop.size > 0 else None,
+                        confirmed_plate=vehicle.confirmed_plate,
+                        vehicle_type=vehicle.vehicle_type or None,
+                    )
         dets = _serialize_vehicles(vehicles)
         new_tracks: list[VehicleDetection] = []
         store = get_history_store() if dets and _history_enabled() else None
@@ -579,10 +624,11 @@ async def predict_vlm_plate(
 async def get_history(
     camera_id: str | None = Query(default=None),
     plate: str | None = Query(default=None),
+    global_id: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=500),
 ) -> dict[str, Any]:
     store = get_history_store()
-    events = store.query(camera_id=camera_id, plate=plate, limit=limit)
+    events = store.query(camera_id=camera_id, plate=plate, global_id=global_id, limit=limit)
     return {"count": len(events), "stats": store.stats(), "events": events}
 
 
@@ -601,6 +647,8 @@ async def list_cameras() -> dict[str, Any]:
 )
 async def reset_tracker(camera_id: str | None = Query(default=None)) -> dict[str, Any]:
     cleared = _session_manager.reset(camera_id=camera_id)
+    if _reid_manager is not None:
+        _reid_manager.reset(camera_id=camera_id)
     if _traffic_service is not None and camera_id is None:
         with _service_lock:
             _traffic_service.reset()
@@ -626,6 +674,7 @@ async def get_config() -> dict[str, Any]:
         "use_deepsort": opts.deepsort,
         "read_plate": opts.read_plate,
         "language": opts.lang,
+        "reid_enabled": _reid_enabled(),
         "auth_enabled": bool(os.environ.get("ALPR_API_KEY", "").strip()),
         "rate_limit_rpm": int(os.environ.get("ALPR_RATE_LIMIT_RPM", str(_rate_limiter.max_requests))),
     }

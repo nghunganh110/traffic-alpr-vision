@@ -69,6 +69,12 @@ class PlateHistoryStore:
                             CASE WHEN id IN (SELECT id FROM ranked WHERE rank = 1) THEN 1 ELSE -1 END
                         WHERE source IN ('alpr', 'stream')
                     """)
+                if "global_id" not in columns:
+                    self._conn.execute("ALTER TABLE plate_events ADD COLUMN global_id TEXT")
+                self._conn.execute("""
+                    CREATE INDEX IF NOT EXISTS idx_plate_events_global_id
+                    ON plate_events(global_id)
+                """)
                 self._conn.execute("""
                     CREATE UNIQUE INDEX IF NOT EXISTS idx_plate_track
                     ON plate_events(camera_id, track_id) WHERE track_state = 1
@@ -112,6 +118,7 @@ class PlateHistoryStore:
         vote_count: int = 0,
         stability_score: float = 0.0,
         confirmed_plate: str | None = None,
+        global_id: str | None = None,
         tracked: bool = True,
         min_vlm_override_confidence: float = 0.75,
     ) -> tuple[int, bool]:
@@ -120,12 +127,12 @@ class PlateHistoryStore:
             ts, camera_id, int(track_id), vehicle_type, license_plate, confidence,
             json.dumps(bbox) if bbox is not None else None,
             json.dumps(plate_bbox) if plate_bbox is not None else None,
-            source, int(tracked), vote_count, stability_score, confirmed_plate,
+            source, int(tracked), vote_count, stability_score, confirmed_plate, global_id,
         )
         with self._lock, self._conn:
             self._conn.execute("BEGIN IMMEDIATE")
             row = self._conn.execute("""
-                SELECT id, source, license_plate, confidence, confirmed_plate, stability_score, vote_count
+                SELECT id, source, license_plate, confidence, confirmed_plate, stability_score, vote_count, global_id
                 FROM plate_events WHERE camera_id = ? AND track_id = ? AND track_state = 1
                 """, (camera_id, track_id)).fetchone() if tracked else None
             if row is None:
@@ -133,8 +140,8 @@ class PlateHistoryStore:
                     INSERT INTO plate_events (
                         timestamp, camera_id, track_id, vehicle_type, license_plate,
                         confidence, bbox_json, plate_bbox_json, source, track_state,
-                        vote_count, stability_score, confirmed_plate
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        vote_count, stability_score, confirmed_plate, global_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, params)
                 return int(cur.lastrowid), True
             previous_rank = (bool(row["confirmed_plate"]), row["stability_score"] if row["confirmed_plate"] else 0,
@@ -144,6 +151,11 @@ class PlateHistoryStore:
             if row["source"] == "vlm_auto" and (
                 not confirmed_plate or (confidence or 0) < min_vlm_override_confidence
             ):
+                if global_id and global_id != row["global_id"]:
+                    self._conn.execute(
+                        "UPDATE plate_events SET global_id = ? WHERE id = ?",
+                        (global_id, row["id"]),
+                    )
                 return int(row["id"]), False
             if license_plate and license_plate.lower() not in {"nan", "unknown"} and (
                 not row["license_plate"] or row["license_plate"].lower() in {"nan", "unknown"} or
@@ -153,8 +165,13 @@ class PlateHistoryStore:
                     UPDATE plate_events SET vehicle_type = COALESCE(?, vehicle_type),
                         license_plate = ?, confidence = ?, bbox_json = COALESCE(?, bbox_json),
                         plate_bbox_json = COALESCE(?, plate_bbox_json), source = ?, vote_count = ?,
-                        stability_score = ?, confirmed_plate = ? WHERE id = ?
-                    """, (*params[3:9], vote_count, stability_score, confirmed_plate, row["id"]))
+                        stability_score = ?, confirmed_plate = ?, global_id = COALESCE(?, global_id) WHERE id = ?
+                    """, (*params[3:9], vote_count, stability_score, confirmed_plate, global_id, row["id"]))
+            elif global_id and global_id != row["global_id"]:
+                self._conn.execute(
+                    "UPDATE plate_events SET global_id = ? WHERE id = ?",
+                    (global_id, row["id"]),
+                )
             return int(row["id"]), False
 
     def verify_with_vlm(self, event_id: int, plate: str, confidence_threshold: float) -> bool:
@@ -174,6 +191,7 @@ class PlateHistoryStore:
         *,
         camera_id: str | None = None,
         plate: str | None = None,
+        global_id: str | None = None,
         limit: int = 50,
     ) -> list[dict[str, Any]]:
         clauses: list[str] = ["track_state >= 0"]
@@ -181,6 +199,9 @@ class PlateHistoryStore:
         if camera_id:
             clauses.append("camera_id = ?")
             params.append(camera_id)
+        if global_id:
+            clauses.append("global_id = ?")
+            params.append(global_id)
         if plate:
             clauses.append(
                 "(UPPER(license_plate) LIKE ? OR "
@@ -191,7 +212,7 @@ class PlateHistoryStore:
 
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         sql = f"""
-            SELECT id, timestamp, camera_id, track_id, vehicle_type,
+            SELECT id, timestamp, camera_id, track_id, global_id, vehicle_type,
                    license_plate, confidence, bbox_json, plate_bbox_json, source,
                    confirmed_plate, vote_count, stability_score
             FROM plate_events
@@ -212,6 +233,7 @@ class PlateHistoryStore:
                     "timestamp": row["timestamp"],
                     "camera_id": row["camera_id"],
                     "track_id": row["track_id"],
+                    "global_id": row["global_id"],
                     "vehicle_type": row["vehicle_type"],
                     "license_plate": row["license_plate"],
                     "confidence": row["confidence"],
@@ -234,11 +256,31 @@ class PlateHistoryStore:
             cameras = self._conn.execute(
                 "SELECT COUNT(DISTINCT camera_id) FROM plate_events WHERE track_state >= 0"
             ).fetchone()[0]
+            global_ids = self._conn.execute(
+                "SELECT COUNT(DISTINCT global_id) FROM plate_events WHERE track_state >= 0 AND global_id IS NOT NULL AND global_id != ''"
+            ).fetchone()[0]
         return {
             "total_events": int(total),
             "unique_plates": int(plates),
             "cameras_seen": int(cameras),
+            "unique_global_ids": int(global_ids),
         }
+
+    def max_global_id_counter(self, prefix: str = "G-") -> int:
+        """Return the highest numeric suffix among persisted global_ids so restarts avoid reuse."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT global_id FROM plate_events WHERE global_id LIKE ?",
+                (f"{prefix}%",),
+            ).fetchall()
+        highest = 0
+        for row in rows:
+            raw = str(row[0] or "")
+            if raw.startswith(prefix):
+                tail = raw[len(prefix) :]
+                if tail.isdigit():
+                    highest = max(highest, int(tail))
+        return highest
 
     def close(self) -> None:
         with self._lock:

@@ -70,6 +70,7 @@ class Vehicle:
     vote_count: int = 0
     stability_score: float = 0.0
     ocr_observed_frame: int = 0
+    global_id: str | None = None
 
 def draw_detections(img, box, class_id, lang='en'):
     """

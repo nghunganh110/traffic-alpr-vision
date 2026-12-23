@@ -14,6 +14,7 @@ from traffic_alpr_vision.core.plate_consensus import PlateConsensus, normalize_p
 from traffic_alpr_vision.core.preprocessing import enhance_frame_adaptive
 from traffic_alpr_vision.core.utils import Vehicle, check_image_size, crop_expanded_plate
 from traffic_alpr_vision.tracking.bytetrack_lite import ByteTrackLite
+from traffic_alpr_vision.tracking.reid import CrossCameraReIDManager
 
 logger = logging.getLogger(__name__)
 
@@ -164,6 +165,7 @@ class OnnxEdgeALPRPipeline:
         ocr_reader: Callable[[np.ndarray], tuple[str, float]] | None = None,
         adaptive_preprocess: bool = True,
         fallback_threshold: float | None = None,
+        reid_manager: CrossCameraReIDManager | None = None,
     ) -> None:
         from traffic_alpr_vision.detectors.yolo.YOLOv8 import YOLOv8
 
@@ -172,6 +174,7 @@ class OnnxEdgeALPRPipeline:
         self.ocr_reader = ocr_reader
         self.fallback_threshold = fallback_threshold
         self.adaptive_preprocess = adaptive_preprocess
+        self.reid_manager = reid_manager
         self._infer_lock = threading.Lock()
 
     def process_session_frame(
@@ -221,6 +224,8 @@ class OnnxEdgeALPRPipeline:
                 ix1, iy1 = max(0, int(x1)), max(0, int(y1))
                 ix2, iy2 = min(w, int(x2)), min(h, int(y2))
                 crop = frame[iy1:iy2, ix1:ix2]
+                if crop.size > 0:
+                    vehicle.vehicle_image = crop
                 if check_image_size(crop, 64, 64):
                     with self._infer_lock:
                         p_boxes, p_scores, _ = self.plate_detector(crop)
@@ -234,6 +239,16 @@ class OnnxEdgeALPRPipeline:
                         if self.ocr_reader is not None:
                             plate_crop = crop_expanded_plate((px1, py1, px2, py2), crop, expand_ratio=0.15)
                             self._observe_plate(session, vehicle, plate_crop)
+
+                reid = getattr(self, "reid_manager", None)
+                if reid is not None:
+                    vehicle.global_id = reid.assign(
+                        session.camera_id,
+                        tid,
+                        crop=crop if crop.size > 0 else None,
+                        confirmed_plate=vehicle.confirmed_plate,
+                        vehicle_type=vehicle.vehicle_type or None,
+                    )
 
                 session.vehicles[tid] = vehicle
                 active_vehicles[tid] = vehicle

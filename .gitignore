@@ -13,3 +13,5 @@ build/
 data/logs/
 data/recordings/
 data/results/
+weights/trt_cache/
+*.engine
