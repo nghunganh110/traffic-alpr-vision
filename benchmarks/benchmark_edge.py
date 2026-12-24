@@ -27,10 +27,8 @@ from typing import Any
 
 import cv2
 import numpy as np
-import onnx
 import onnxruntime as ort
 import torch
-from onnxruntime.transformers.float16 import DEFAULT_OP_BLOCK_LIST, convert_float_to_float16
 
 from traffic_alpr_vision.detectors.yolo.YOLOv8 import YOLOv8
 from traffic_alpr_vision.tracking.bytetrack_lite import ByteTrackLite, _iou_matrix
@@ -188,6 +186,9 @@ def _probe_tensorrt() -> dict[str, Any]:
 
 
 def _convert_to_fp16(src_path: Path, dst_path: Path) -> Path:
+    import onnx
+    from onnxruntime.transformers.float16 import DEFAULT_OP_BLOCK_LIST, convert_float_to_float16
+
     model = onnx.load(str(src_path))
     fp32_aux_inputs: set[str] = set()
     for node in model.graph.node:

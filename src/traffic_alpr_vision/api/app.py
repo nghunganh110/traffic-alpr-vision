@@ -174,7 +174,7 @@ _rate_limiter = SlidingWindowRateLimiter(
     max_requests=int(os.environ.get("ALPR_RATE_LIMIT_RPM", "120")),
     window_seconds=60.0,
 )
-_service_lock = threading.Lock()
+_service_lock = threading.RLock()
 
 
 def get_history_store() -> PlateHistoryStore:
